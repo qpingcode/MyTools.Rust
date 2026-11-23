@@ -8,9 +8,6 @@
   "type": "search",
   "entry": "mytools-settings",
   "icon": "builtin:settings",
-  "alias": [
-    "settings"
-  ],
   "search": {
     "global": false
   },
@@ -21,7 +18,7 @@
         "id": "open",
         "title": {
           "key": "open",
-          "defaultValue": "Open Settings"
+          "defaultValue": "Open MyTools Settings"
         },
         "keywords": [
           "settings",

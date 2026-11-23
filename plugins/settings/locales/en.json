@@ -12,7 +12,7 @@
   "shortcut.actions": "MyTools · Actions",
   "shortcut.license": "MyTools · Show license",
   "name": "Settings",
-  "open": "Open settings",
+  "open": "Open MyTools Settings",
   "data_folder": "Open data folder",
   "window.title": "MyTools Settings",
   "tab.plugins": "Plugins",

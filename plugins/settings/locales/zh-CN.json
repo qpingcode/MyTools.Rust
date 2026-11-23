@@ -12,7 +12,7 @@
   "shortcut.actions": "MyTools · 操作",
   "shortcut.license": "MyTools · 查看许可证",
   "name": "设置",
-  "open": "打开设置",
+  "open": "打开 MyTools 设置",
   "data_folder": "打开数据文件夹",
   "window.title": "MyTools 设置",
   "tab.plugins": "插件",
