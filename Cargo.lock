@@ -3675,6 +3675,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mytools-sentinel"
+version = "0.0.1"
+dependencies = [
+ "chrono",
+ "mytools-plugin-api",
+ "serde",
+ "serde_json",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "mytools-settings"
 version = "0.0.1"
 dependencies = [

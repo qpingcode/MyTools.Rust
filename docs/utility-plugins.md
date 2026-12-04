@@ -13,6 +13,7 @@
 | process-killer | `ps chrome`、`ps :8080`、`ps port 8080`、`ps 8080` | 按进程名称或本地 TCP/UDP 端口查询；Enter 或“结束进程”动作终止所选进程 |
 | UUID generator | `uuid `、`uuid v7`、`uuid v4 10` | UUID v4/v7；单个提供大小写、无连字符、花括号格式，批量提供复制全部；最多 50 个 |
 | Ask AI | 输入问题后按 `Tab`，或 `ai ` | 对话视图：回答逐字显示，可联网搜索并标注来源；`Enter` 继续提问，`Esc` 停止，`Ctrl+K` 复制回答、新对话、历史对话；可就选中文字提问 |
+| 哨兵 | `sn `、`sn 代理` | 列出 Guard 脚本的检查状态，问题排在前面；Enter 立即检查，`Ctrl+K` 立即修复、暂停/恢复、查看最近记录、编辑脚本 |
 | translator | `tr hello`、`tr en 你好`、`tr zh Hello` | 编辑视图：左侧输入原文，Enter 发起翻译（`Shift+Enter` 换行），完成后右侧显示译文，再按 Enter 复制；单词另有音标、英文释义和例句，`Ctrl+K` 可朗读。选中文字后按 `Ctrl+Alt+T` 翻译选中内容 |
 | quick text | `qt add email | hello@example.com`，然后 `email` 或 `qt email` | Enter 保存；全局按短语、内容查找；Enter 复制，“删除快捷文本”动作删除 |
 | 保持唤醒 | `awake ` | 插件启用期间电脑不会因空闲睡眠，屏幕保持常亮；`awake ` 显示当前状态。在设置中停用插件即恢复正常睡眠 |
@@ -245,3 +246,38 @@ macOS 上创建 `PreventUserIdleSystemSleep` 和 `PreventUserIdleDisplaySleep` �
 - 不修改电源计划。插件被停用、MyTools 退出或插件崩溃时，系统自动撤销请求，恢复原有的睡眠和关屏设置。
 - 只阻止空闲导致的睡眠和关屏；手动锁屏、合上笔记本盖子、按电源键仍按系统设置执行，公司组策略强制的锁屏也可能仍会生效。
 - 用 `powercfg /requests`（Windows，管理员）或 `pmset -g assertions`（macOS）可以看到 MyTools 的请求。
+
+## 哨兵
+
+哨兵随 MyTools 启动，运行数据目录下 `sentinel\guards\*.guard.ps1`（Windows 为 `%LOCALAPPDATA%\MyTools\sentinel\guards`）中的 PowerShell 脚本，
+监控电脑状态并按需自动修复。每个脚本是一个 Guard，以一个哈希表结尾：
+
+```powershell
+$key      = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+$expected = 'http://proxy.example/proxy.pac'
+
+@{
+    Id       = 'proxy-pac'          # 字母、数字、- 和 _，不能与其他 Guard 重复
+    Name     = '代理 PAC 脚本'       # 列表中显示的名称，默认为 Id
+    Interval = '5m'                 # 检查间隔（至少 30s）；不写则只在启动时检查
+    Mode     = 'Auto'               # Auto 自动修复 / Confirm 等你修复（默认）/ Watch 只报告
+    Cooldown = '10m'                # Auto 两次自动修复的最短间隔，默认 10m
+    Timeout  = '20s'                # Check 或 Fix 的超时，默认 20s，最多 25s
+
+    Check = {
+        $url = (Get-ItemProperty $key -ErrorAction SilentlyContinue).AutoConfigURL
+        if ($url -eq $expected) { Healthy } else { Unhealthy "PAC 地址是 '$url'" }
+    }
+
+    Fix = {
+        Set-ItemProperty $key -Name AutoConfigURL -Value $expected
+    }
+}
+```
+
+- `Check` 必须调用 `Healthy` 或 `Unhealthy "原因"`；抛出异常或超时记为检查失败，不会触发修复。脚本中 `$ErrorActionPreference` 为 `Stop`。
+- 修复后哨兵会再执行一次 `Check` 确认结果。手动“立即修复”不受模式和冷却时间限制；暂停的 Guard 不再自动检查，仍可手动检查和修复。
+- 每次检查都启动新的 PowerShell 进程（`-NoProfile -ExecutionPolicy Bypass`），优先使用 PowerShell 7，没有时用 Windows PowerShell 5.1。
+  在 5.1 中使用中文时，脚本需保存为带 BOM 的 UTF-8（哨兵生成的脚本已带 BOM）。
+- guards 文件夹中的脚本修改后几秒内自动重新加载并立即检查。第一次运行时，若系统设置了代理 PAC 脚本，会生成 `proxy-pac.guard.ps1` 示例。
+- 同一文件夹中有 `state.json`（最近状态、暂停）和 `history.jsonl`（检查与修复记录，超过 1 MB 时转存为 `history.jsonl.1`）。

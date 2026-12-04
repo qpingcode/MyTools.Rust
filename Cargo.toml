@@ -26,6 +26,7 @@ members = [
     "plugins/lan-transfer",
     "plugins/gemini-chrome",
     "plugins/ediprod",
+    "plugins/sentinel",
 ]
 default-members = ["crates/launcher"]
 resolver = "2"

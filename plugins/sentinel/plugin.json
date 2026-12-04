@@ -1,0 +1,19 @@
+{
+  "id": "sentinel",
+  "name": {
+    "key": "name",
+    "defaultValue": "Sentinel"
+  },
+  "version": "0.0.1",
+  "type": "search",
+  "entry": "mytools-sentinel",
+  "icon": "builtin:shield",
+  "alias": [
+    "sn"
+  ],
+  "search": {
+    "global": false
+  },
+  "view": "list",
+  "startup": "eager"
+}
