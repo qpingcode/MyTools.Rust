@@ -257,7 +257,7 @@ $key      = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
 $expected = 'http://proxy.example/proxy.pac'
 
 @{
-    Id       = 'proxy-pac'          # 字母、数字、- 和 _，不能与其他 Guard 重复
+    Id       = '3f1c…'              # 新建时由哨兵生成的 GUID，用来关联状态和记录
     Name     = '代理 PAC 脚本'       # 列表中显示的名称，默认为 Id
     Interval = '5m'                 # 检查间隔（至少 30s）；不写则只在启动时检查
     Mode     = 'Auto'               # Auto 自动修复 / Confirm 等你修复（默认）/ Watch 只报告
@@ -275,6 +275,7 @@ $expected = 'http://proxy.example/proxy.pac'
 }
 ```
 
+- `Id` 在“新建 Guard”或首次生成示例时自动生成为 GUID，之后不要修改；改 `Name` 或文件名不影响状态和记录。复制 Guard 时要换一个新 Id，可用 `[guid]::NewGuid()` 生成。
 - `Check` 必须调用 `Healthy` 或 `Unhealthy "原因"`；抛出异常或超时记为检查失败，不会触发修复。脚本中 `$ErrorActionPreference` 为 `Stop`。
 - 修复后哨兵会再执行一次 `Check` 确认结果。手动“立即修复”不受模式和冷却时间限制；暂停的 Guard 不再自动检查，仍可手动检查和修复。
 - 每次检查都启动新的 PowerShell 进程（`-NoProfile -ExecutionPolicy Bypass`），优先使用 PowerShell 7，没有时用 Windows PowerShell 5.1。

@@ -32,7 +32,7 @@
   "invalid.check": "缺少 Check = { ... }",
   "invalid.interval": "Interval 不能少于 30s：'{value}'",
   "invalid.field": "{field} 的值无效：'{value}'",
-  "invalid.duplicate": "另一个 Guard 脚本已经使用了 Id '{id}'",
+  "invalid.duplicate": "另一个 Guard 脚本已经使用了 Id '{id}'；请给这个脚本换一个新的 Id，可以用 [guid]::NewGuid() 生成",
   "failure.powershell": "找不到 PowerShell",
   "failure.start": "无法启动 PowerShell：{error}",
   "failure.timeout": "{seconds} 秒内没有完成",

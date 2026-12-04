@@ -188,15 +188,22 @@ pub fn describe(
         .run(file, Action::Describe, crate::guard::DEFAULT_TIMEOUT)
         .map_err(|failure| failure_text(&failure, catalog))?;
     match reply {
-        Reply::Described(described) => crate::guard::validate(described).map_err(|problem| {
-            catalog.format(
-                problem.key,
-                &[("field", problem.field), ("value", &problem.value)],
-            )
-        }),
+        Reply::Described(described) => validate(described, catalog),
         Reply::Error { message } => Err(message),
         _ => Err(failure_text(&Failure::NoResult(String::new()), catalog)),
     }
+}
+
+fn validate(
+    described: crate::guard::Described,
+    catalog: &Catalog,
+) -> Result<crate::guard::Definition, String> {
+    crate::guard::validate(described).map_err(|problem| {
+        catalog.format(
+            problem.key,
+            &[("field", problem.field), ("value", &problem.value)],
+        )
+    })
 }
 
 #[cfg(test)]

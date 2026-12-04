@@ -32,7 +32,7 @@
   "invalid.check": "Check = { ... } is missing",
   "invalid.interval": "Interval must be at least 30s: '{value}'",
   "invalid.field": "{field} is not valid: '{value}'",
-  "invalid.duplicate": "Another guard script already uses Id '{id}'",
+  "invalid.duplicate": "Another guard script already uses Id '{id}'; give this one a new Id, e.g. from [guid]::NewGuid()",
   "failure.powershell": "PowerShell was not found",
   "failure.start": "Could not start PowerShell: {error}",
   "failure.timeout": "Did not finish within {seconds} s",

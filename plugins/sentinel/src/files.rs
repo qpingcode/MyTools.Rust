@@ -43,6 +43,7 @@ fn literal(text: &str) -> String {
 
 pub fn proxy_example(url: &str, catalog: &Catalog) -> String {
     include_str!("templates/proxy-pac.guard.ps1")
+        .replace("{{id}}", &crate::ids::new_id())
         .replace("{{url}}", &literal(url))
         .replace("{{name}}", &literal(catalog.get("example.proxy.name")))
         .replace("{{reason}}", catalog.get("example.proxy.reason"))
@@ -52,15 +53,17 @@ pub fn proxy_example(url: &str, catalog: &Catalog) -> String {
 pub fn new_guard(directory: &Path) -> io::Result<PathBuf> {
     fs::create_dir_all(directory)?;
     for number in 1.. {
-        let id = match number {
+        let name = match number {
             1 => "new-guard".to_owned(),
             _ => format!("new-guard-{number}"),
         };
-        let path = directory.join(format!("{id}{}", crate::engine::SUFFIX));
+        let path = directory.join(format!("{name}{}", crate::engine::SUFFIX));
         if path.exists() {
             continue;
         }
-        let script = include_str!("templates/new.guard.ps1").replace("{{id}}", &id);
+        let script = include_str!("templates/new.guard.ps1")
+            .replace("{{id}}", &crate::ids::new_id())
+            .replace("{{name}}", &name);
         fs::write(&path, format!("{BOM}{script}"))?;
         return Ok(path);
     }
@@ -241,6 +244,7 @@ mod tests {
         assert!(first.ends_with("new-guard.guard.ps1"));
         assert!(second.ends_with("new-guard-2.guard.ps1"));
         let text = fs::read_to_string(second).unwrap();
-        assert!(text.starts_with(BOM) && text.contains("Id       = 'new-guard-2'"));
+        assert!(text.starts_with(BOM) && text.contains("Name     = 'new-guard-2'"));
+        assert!(!text.contains("{{"));
     }
 }
