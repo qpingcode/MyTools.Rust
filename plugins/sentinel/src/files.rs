@@ -41,8 +41,35 @@ fn literal(text: &str) -> String {
     format!("'{}'", text.replace('\'', "''"))
 }
 
+/// A template with comments in the plugin's language.
+fn template(english: &'static str, chinese: &'static str) -> &'static str {
+    if mytools_plugin_api::i18n::language() == "zh-CN" {
+        chinese
+    } else {
+        english
+    }
+}
+
+fn proxy_template() -> &'static str {
+    template(
+        include_str!("templates/proxy-pac.guard.ps1"),
+        include_str!("templates/proxy-pac.guard.zh-CN.ps1"),
+    )
+}
+
+fn new_template() -> &'static str {
+    template(
+        include_str!("templates/new.guard.ps1"),
+        include_str!("templates/new.guard.zh-CN.ps1"),
+    )
+}
+
 pub fn proxy_example(url: &str, catalog: &Catalog) -> String {
-    include_str!("templates/proxy-pac.guard.ps1")
+    render_proxy(proxy_template(), url, catalog)
+}
+
+fn render_proxy(template: &str, url: &str, catalog: &Catalog) -> String {
+    template
         .replace("{{id}}", &crate::ids::new_id())
         .replace("{{url}}", &literal(url))
         .replace("{{name}}", &literal(catalog.get("example.proxy.name")))
@@ -61,7 +88,7 @@ pub fn new_guard(directory: &Path) -> io::Result<PathBuf> {
         if path.exists() {
             continue;
         }
-        let script = include_str!("templates/new.guard.ps1")
+        let script = new_template()
             .replace("{{id}}", &crate::ids::new_id())
             .replace("{{name}}", &name);
         fs::write(&path, format!("{BOM}{script}"))?;
@@ -232,6 +259,68 @@ mod tests {
         assert!(script.contains("Name     = 'Proxy''s script'"));
         assert!(script.contains("Unhealthy \"wrong: $url\""));
         assert!(!script.contains("{{"));
+    }
+
+    /// Every template, in both languages, loads and checks in the installed PowerShell.
+    #[test]
+    fn templates_are_valid_guards() {
+        use crate::runner::{Action, PowerShell, Reply, Run};
+        let directory =
+            std::env::temp_dir().join(format!("mytools-sentinel-templates-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&directory);
+        fs::create_dir_all(&directory).unwrap();
+        let runner = PowerShell {
+            runner: directory.join("runner.ps1"),
+        };
+        fs::write(&runner.runner, format!("{BOM}{}", crate::runner::SCRIPT)).unwrap();
+        let catalog = Catalog::from_json(include_str!("../locales/zh-CN.json"), "{}").unwrap();
+        let scripts = [
+            ("new-en", include_str!("templates/new.guard.ps1")),
+            ("new-zh", include_str!("templates/new.guard.zh-CN.ps1")),
+        ]
+        .map(|(name, text)| {
+            let text = text
+                .replace("{{id}}", &crate::ids::new_id())
+                .replace("{{name}}", name);
+            (name, text, true)
+        });
+        let proxies = [
+            ("proxy-en", include_str!("templates/proxy-pac.guard.ps1")),
+            (
+                "proxy-zh",
+                include_str!("templates/proxy-pac.guard.zh-CN.ps1"),
+            ),
+        ]
+        .map(|(name, text)| {
+            (
+                name,
+                render_proxy(text, "http://pac.invalid/proxy.pac", &catalog),
+                false,
+            )
+        });
+        for (name, text, healthy) in scripts.into_iter().chain(proxies) {
+            assert!(!text.contains("{{"), "{name}");
+            let file = directory.join(format!("{name}.guard.ps1"));
+            fs::write(&file, format!("{BOM}{text}")).unwrap();
+            let reply = match runner.run(&file, Action::Describe, 20) {
+                Err(crate::runner::Failure::NoPowerShell) => return,
+                other => other.unwrap(),
+            };
+            let Reply::Described(described) = reply else {
+                panic!("{name}: {reply:?}");
+            };
+            crate::guard::validate(described)
+                .unwrap_or_else(|problem| panic!("{name}: {problem:?}"));
+            let check = runner.run(&file, Action::Check, 20).unwrap();
+            if healthy {
+                assert_eq!(check, Reply::Healthy, "{name}");
+            } else {
+                assert!(
+                    matches!(check, Reply::Healthy | Reply::Unhealthy { .. }),
+                    "{name}: {check:?}"
+                );
+            }
+        }
     }
 
     #[test]
