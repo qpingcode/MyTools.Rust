@@ -58,7 +58,7 @@ fn act(shared: &Shared, request: PluginActionRequest, catalog: &'static Catalog)
             .find(&key)
             .map(|guard| guard.file.clone())
         {
-            Some(file) => open(&file, catalog),
+            Some(file) => shown(files::edit(&file), catalog),
             None => error(catalog.get("missing")),
         },
         "folder" => {
@@ -69,7 +69,7 @@ fn act(shared: &Shared, request: PluginActionRequest, catalog: &'static Catalog)
         "new" => {
             let folder = engine::lock(shared).paths.guards.clone();
             match files::new_guard(&folder) {
-                Ok(file) => open(&file, catalog),
+                Ok(file) => shown(files::edit(&file), catalog),
                 Err(failure) => {
                     error(&catalog.format("new.error", &[("error", &failure.to_string())]))
                 }
@@ -92,7 +92,12 @@ fn run(shared: &Shared, key: &str, request: Request, catalog: &'static Catalog) 
 }
 
 fn open(path: &std::path::Path, catalog: &Catalog) -> SearchResponse {
-    match files::open(path) {
+    shown(files::open(path), catalog)
+}
+
+/// Hides the launcher once a window opened; shows why it did not.
+fn shown(result: Result<(), String>, catalog: &Catalog) -> SearchResponse {
+    match result {
         Ok(()) => SearchResponse {
             effect: Some(PluginEffect::hide()),
             ..Default::default()

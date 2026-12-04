@@ -67,13 +67,25 @@ pub fn new_guard(directory: &Path) -> io::Result<PathBuf> {
     unreachable!()
 }
 
+/// Opens a folder in the file manager.
 pub fn open(path: &Path) -> Result<(), String> {
     platform::open(path)
 }
 
+/// Opens a guard script in an editor. Never the script's default action: on Windows that
+/// may be to run it in PowerShell.
+pub fn edit(path: &Path) -> Result<(), String> {
+    platform::edit(path)
+}
+
 #[cfg(windows)]
 mod platform {
-    use std::{ffi::OsStr, os::windows::ffi::OsStrExt, path::Path, ptr};
+    use std::{
+        ffi::OsStr,
+        os::windows::ffi::OsStrExt,
+        path::{Path, PathBuf},
+        ptr,
+    };
     use windows_sys::Win32::{
         Foundation::ERROR_SUCCESS,
         System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW},
@@ -114,15 +126,41 @@ mod platform {
         (!url.is_empty()).then_some(url)
     }
 
-    /// Opens a file or folder as a double-click would (a script opens in its editor).
     pub fn open(path: &Path) -> Result<(), String> {
-        let file = wide(path.as_os_str());
+        shell_open(path.as_os_str(), None)
+    }
+
+    /// VS Code where its installers put it, else Notepad.
+    pub fn edit(path: &Path) -> Result<(), String> {
+        let variable = |name: &str| std::env::var_os(name).map(PathBuf::from);
+        let editor = [
+            variable("LOCALAPPDATA").map(|p| p.join(r"Programs\Microsoft VS Code\Code.exe")),
+            variable("ProgramFiles").map(|p| p.join(r"Microsoft VS Code\Code.exe")),
+            variable("ProgramFiles(x86)").map(|p| p.join(r"Microsoft VS Code\Code.exe")),
+            variable("SystemRoot").map(|p| p.join(r"System32\notepad.exe")),
+        ]
+        .into_iter()
+        .flatten()
+        .find(|editor| editor.is_file())
+        .ok_or_else(|| "no editor found".to_owned())?;
+        let parameters = format!("\"{}\"", path.display());
+        shell_open(editor.as_os_str(), Some(&parameters))
+    }
+
+    /// The shell starts the program, so it does not inherit this plugin's stdin and stdout,
+    /// which carry the host protocol.
+    fn shell_open(file: &OsStr, parameters: Option<&str>) -> Result<(), String> {
+        let file = wide(file);
+        let parameters = parameters.map(|text| wide(OsStr::new(text)));
         let verb = wide(OsStr::new("open"));
         let mut info = SHELLEXECUTEINFOW {
             cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
             fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC,
             lpVerb: verb.as_ptr(),
             lpFile: file.as_ptr(),
+            lpParameters: parameters
+                .as_ref()
+                .map_or(ptr::null(), |text| text.as_ptr()),
             nShow: SW_SHOWNORMAL,
             ..Default::default()
         };
@@ -149,6 +187,26 @@ mod platform {
         };
         std::process::Command::new(opener)
             .arg(path)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+
+    /// The default text editor: on macOS `open -t`, never the script's default app.
+    pub fn edit(path: &Path) -> Result<(), String> {
+        let mut command = if cfg!(target_os = "macos") {
+            let mut command = std::process::Command::new("open");
+            command.arg("-t");
+            command
+        } else {
+            std::process::Command::new("xdg-open")
+        };
+        command
+            .arg(path)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
             .spawn()
             .map(|_| ())
             .map_err(|error| error.to_string())
