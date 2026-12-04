@@ -46,5 +46,9 @@
   "paused": "Paused: no automatic checks until resumed",
   "resumed": "Resumed",
   "open.error": "Could not open: {error}",
-  "new.error": "Could not create the guard: {error}"
+  "new.error": "Could not create the guard: {error}",
+  "action.back": "Back to guards",
+  "history.title": "Recent history of {name}",
+  "history.back": "Enter goes back to the guards",
+  "history.fix_failed": "Fix failed: {error}"
 }

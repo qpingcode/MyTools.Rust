@@ -8,6 +8,9 @@ use mytools_plugin_api::{Resource, SearchItem, SearchResponse, i18n::Catalog, ma
 pub const NEW_ITEM: &str = "new";
 
 pub fn search(engine: &Engine, query: &str, catalog: &Catalog, now: u64) -> SearchResponse {
+    if let Some(key) = query.trim_start().strip_prefix(crate::history::PREFIX) {
+        return crate::history::search(engine, key.trim(), catalog, now);
+    }
     let query = query.trim();
     let mut rows: Vec<(&Guard, Record)> = engine
         .guards
@@ -31,7 +34,7 @@ pub fn search(engine: &Engine, query: &str, catalog: &Catalog, now: u64) -> Sear
     }
 }
 
-fn title(guard: &Guard) -> String {
+pub fn title(guard: &Guard) -> String {
     match &guard.definition {
         Ok(definition) => definition.name.clone(),
         Err(_) => crate::engine::file_name(&guard.file),
@@ -171,59 +174,6 @@ fn empty(catalog: &Catalog) -> SearchItem {
     item.title = catalog.get("empty.title").into();
     item.icon = Some("builtin:shield".into());
     item
-}
-
-/// Recent checks and fixes of one guard, newest first, for the launcher's result area.
-pub fn history(entries: &[crate::store::Entry], catalog: &Catalog) -> String {
-    use crate::store::Entry;
-    if entries.is_empty() {
-        return catalog.get("history.empty").into();
-    }
-    entries
-        .iter()
-        .map(|entry| match entry {
-            Entry::Check {
-                time,
-                status,
-                reason,
-                ..
-            } => {
-                let state = match status {
-                    Status::Healthy => catalog.get("status.healthy").to_owned(),
-                    Status::Unknown => catalog.format("status.unknown", &[("reason", reason)]),
-                    _ => reason.clone(),
-                };
-                format!("{}  {}  {state}", clock(*time), symbol(*status))
-            }
-            Entry::Fix { time, error, .. } => {
-                let result = match error {
-                    None => catalog.get("history.fix").to_owned(),
-                    Some(error) => catalog.format("note.fix_failed", &[("error", error)]),
-                };
-                format!("{}  🔧  {result}", clock(*time))
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn symbol(status: Status) -> &'static str {
-    match status {
-        Status::Healthy => "✓",
-        Status::Unhealthy => "⚠",
-        Status::Unknown => "✗",
-        Status::Pending => "·",
-    }
-}
-
-fn clock(time: u64) -> String {
-    chrono::DateTime::from_timestamp(time as i64, 0)
-        .map(|time| {
-            time.with_timezone(&chrono::Local)
-                .format("%m-%d %H:%M")
-                .to_string()
-        })
-        .unwrap_or_default()
 }
 
 #[cfg(test)]

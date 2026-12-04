@@ -4,6 +4,7 @@
 mod engine;
 mod files;
 mod guard;
+mod history;
 mod jobs;
 mod policy;
 mod runner;
@@ -16,8 +17,6 @@ use jobs::Request;
 use mytools_plugin_api::{PluginActionRequest, PluginEffect, SearchResponse, i18n::Catalog, log};
 use std::sync::{Arc, Mutex};
 use store::{Paths, Status};
-
-const HISTORY_LINES: usize = 30;
 
 fn main() -> std::io::Result<()> {
     mytools_plugin_api::crash::install();
@@ -53,17 +52,8 @@ fn act(shared: &Shared, request: PluginActionRequest, catalog: &'static Catalog)
             engine::lock(shared).set_paused(&key, pause, jobs::now());
             refresh(catalog.get(if pause { "paused" } else { "resumed" }))
         }
-        "history" => {
-            let path = engine::lock(shared).paths.history.clone();
-            let entries = store::recent_history(&path, &key, HISTORY_LINES);
-            SearchResponse {
-                effect: Some(PluginEffect {
-                    result_text: Some(view::history(&entries, catalog)),
-                    ..PluginEffect::stay()
-                }),
-                ..Default::default()
-            }
-        }
+        "history" => search(history::query(&key)),
+        "back" => search(String::new()),
         "edit" => match engine::lock(shared)
             .find(&key)
             .map(|guard| guard.file.clone())
@@ -108,6 +98,17 @@ fn open(path: &std::path::Path, catalog: &Catalog) -> SearchResponse {
             ..Default::default()
         },
         Err(failure) => error(&catalog.format("open.error", &[("error", &failure)])),
+    }
+}
+
+/// Opens this plugin's search on `query`.
+fn search(query: String) -> SearchResponse {
+    SearchResponse {
+        effect: Some(PluginEffect {
+            search_query: Some(query),
+            ..PluginEffect::stay()
+        }),
+        ..Default::default()
     }
 }
 

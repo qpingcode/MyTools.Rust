@@ -46,5 +46,9 @@
   "paused": "已暂停：恢复前不再自动检查",
   "resumed": "已恢复",
   "open.error": "无法打开：{error}",
-  "new.error": "无法创建 Guard：{error}"
+  "new.error": "无法创建 Guard：{error}",
+  "action.back": "返回 Guard 列表",
+  "history.title": "{name} 的最近记录",
+  "history.back": "Enter 返回 Guard 列表",
+  "history.fix_failed": "修复失败：{error}"
 }
