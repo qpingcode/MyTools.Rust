@@ -3656,6 +3656,8 @@ dependencies = [
  "mytools-plugin-api",
  "serde",
  "serde_json",
+ "slint",
+ "slint-build",
 ]
 
 [[package]]

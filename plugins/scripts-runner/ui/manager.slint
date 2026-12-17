@@ -2,6 +2,7 @@ import { LineEdit, TextEdit, ScrollView, Palette } from "std-widgets.slint";
 import { Theme } from "../../../ui/theme.slint";
 import { I18n } from "../../../ui/i18n.slint";
 import { Icon } from "../../../ui/components/icon.slint";
+import { ToolButton } from "../../../ui/components/tool-button.slint";
 export { I18n } from "../../../ui/i18n.slint";
 
 /// One script as shown in the sidebar, saved or not.
@@ -19,66 +20,6 @@ global ScriptKind {
     pure public function label(kind: string) -> string {
         kind == "cmd" ? "CMD" : kind == "pwsh" ? "PowerShell 7" : "PowerShell 5.1"
     }
-}
-
-component ToolButton inherits Rectangle {
-    in property <string> text;
-    in property <string> icon;
-    in property <bool> enabled: true;
-    /// "primary", "secondary", "ghost" or "danger".
-    in property <string> kind: "secondary";
-    /// Optional keyboard shortcut shown dimmed after the text.
-    in property <string> shortcut;
-    /// Shown pressed, for a button that toggles a setting.
-    in property <bool> checked;
-    callback clicked();
-    private property <color> fg: !root.enabled ? Theme.disabled
-        : root.kind == "danger" ? #ffffff
-        : root.kind == "ghost" && root.checked ? Theme.accent
-        : root.kind == "ghost" && touch.has-hover ? Theme.foreground
-        : root.kind == "ghost" ? Theme.muted
-        : Theme.foreground;
-    height: 32px;
-    // Buttons size to their content instead of sharing the row's spare width.
-    width: layout.preferred-width;
-    horizontal-stretch: 0;
-    border-radius: 6px;
-    border-width: root.kind == "secondary" ? 1px : 0px;
-    border-color: Theme.border;
-    background: !root.enabled ? (root.kind == "primary" ? Theme.primary.transparentize(0.6) : transparent)
-        : root.kind == "primary" ? (touch.pressed ? Theme.primary : touch.has-hover ? Theme.primary-hover : Theme.primary)
-        : root.kind == "danger" ? (touch.has-hover ? #c9504b : #b0403c)
-        : touch.pressed || root.checked ? Theme.selected
-        : touch.has-hover ? Theme.hover
-        : root.kind == "ghost" ? transparent : Theme.panel;
-    animate background { duration: 90ms; }
-    layout := HorizontalLayout {
-        padding-left: root.text == "" ? 8px : 12px;
-        padding-right: root.text == "" ? 8px : 14px;
-        spacing: 7px;
-        alignment: center;
-        if root.icon != "": VerticalLayout {
-            alignment: center;
-            Icon { name: root.icon; width: 15px; height: 15px; tint: root.fg; }
-        }
-        if root.text != "": Text {
-            text: root.text; color: root.fg; font-size: Theme.font-body;
-            vertical-alignment: center;
-        }
-        if root.shortcut != "": Text {
-            text: root.shortcut; color: root.fg.transparentize(0.4); font-size: Theme.font-caption;
-            vertical-alignment: center;
-        }
-    }
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: root.enabled ? pointer : default;
-        clicked => { root.clicked(); }
-    }
-    accessible-role: button;
-    accessible-label: root.text;
-    accessible-enabled: root.enabled;
-    accessible-action-default => { if (root.enabled) { root.clicked(); } }
 }
 
 component ScriptItem inherits Rectangle {

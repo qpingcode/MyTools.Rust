@@ -15,5 +15,23 @@
   "search": {
     "global": true
   },
-  "view": "list-detail"
+  "view": "list-detail",
+  "contributes": {
+    "commands": [
+      {
+        "id": "manage",
+        "title": {
+          "key": "manage",
+          "defaultValue": "Manage Quick Text"
+        },
+        "keywords": [
+          "quick text",
+          "snippet",
+          "快捷文本",
+          "管理"
+        ],
+        "icon": "builtin:text-initial"
+      }
+    ]
+  }
 }

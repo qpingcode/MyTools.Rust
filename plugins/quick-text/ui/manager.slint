@@ -1,0 +1,304 @@
+import { LineEdit, TextEdit, ScrollView, Palette } from "std-widgets.slint";
+import { Theme } from "../../../ui/theme.slint";
+import { I18n } from "../../../ui/i18n.slint";
+import { Icon } from "../../../ui/components/icon.slint";
+import { ToolButton } from "../../../ui/components/tool-button.slint";
+export { I18n } from "../../../ui/i18n.slint";
+
+/// One phrase as shown in the sidebar, saved or not.
+export struct PhraseRow {
+    trigger: string,
+    /// The first line of the content.
+    preview: string,
+    /// Has changes that are not saved yet.
+    dirty: bool,
+}
+
+component PhraseItem inherits Rectangle {
+    in property <PhraseRow> phrase;
+    in property <bool> selected;
+    callback clicked();
+    height: 50px;
+    border-radius: 8px;
+    background: root.selected ? Theme.selected : touch.has-hover ? Theme.hover : transparent;
+    animate background { duration: 90ms; }
+    Rectangle {
+        x: 0px; y: (parent.height - self.height) / 2;
+        width: 3px; height: 22px; border-radius: 2px;
+        background: Theme.accent;
+        visible: root.selected;
+    }
+    HorizontalLayout {
+        padding-left: 12px; padding-right: 10px;
+        VerticalLayout {
+            alignment: center; spacing: 3px;
+            HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: root.phrase.trigger == "" ? I18n.text("new") : root.phrase.trigger;
+                    color: Theme.foreground; font-size: Theme.font-body;
+                    overflow: elide;
+                }
+                if root.phrase.dirty: VerticalLayout {
+                    alignment: center;
+                    Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Theme.warning; }
+                }
+            }
+            Text {
+                text: root.phrase.preview;
+                color: Theme.muted; font-size: Theme.font-caption; overflow: elide;
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    accessible-role: list-item;
+    accessible-label: root.phrase.trigger;
+    accessible-item-selected: root.selected;
+}
+
+component FieldLabel inherits Text {
+    color: Theme.muted;
+    font-size: Theme.font-small;
+}
+
+export component QuickTextManager inherits Window {
+    title: I18n.text("manage");
+    icon: @image-url("../../../ui/assets/app.png");
+    preferred-width: 900px; preferred-height: 620px;
+    min-width: 700px; min-height: 460px;
+    background: Theme.background;
+    default-font-family: "Microsoft YaHei UI";
+    in property <[PhraseRow]> phrases;
+    /// All saved phrases, while `phrases` lists only those matching the filter.
+    in property <int> total;
+    in property <int> selected: -1;
+    in-out property <string> filter;
+    in-out property <string> trigger;
+    in-out property <string> content;
+    /// The values last loaded or saved; the form is dirty when it differs from them.
+    in property <string> saved-trigger;
+    in property <string> saved-content;
+    // A binding rather than `changed` handlers, which run after the Rust side has finished
+    // loading a phrase and would mark a freshly opened phrase as modified.
+    out property <bool> dirty: root.trigger != root.saved-trigger || root.content != root.saved-content;
+    in-out property <bool> deleting;
+    in property <bool> saved;
+    in property <string> status;
+    /// Phrases other than the one in the form with unsaved changes.
+    in property <int> other-unsaved;
+    /// Asks whether to save before closing.
+    in property <bool> close-prompt;
+    in property <string> close-message;
+    callback filter-changed();
+    callback close-save();
+    callback close-discard();
+    callback close-cancel();
+    callback choose(int);
+    callback create();
+    callback save();
+    callback discard();
+    callback remove();
+    // Editing cancels a pending "confirm delete".
+    changed dirty => { root.deleting = false; }
+    // Standard text widgets follow the dark launcher theme instead of the light default.
+    init => { Palette.color-scheme = ColorScheme.dark; }
+    private property <int> unsaved-count: root.other-unsaved + (root.dirty ? 1 : 0);
+    /// The form's values as a sidebar row.
+    private property <PhraseRow> current-row: {
+        trigger: root.trigger,
+        preview: root.phrases[root.selected].preview,
+        dirty: root.dirty,
+    };
+
+    FocusScope {
+        capture-key-pressed(event) => {
+            if (event.modifiers.control && (event.text == "s" || event.text == "S")) {
+                if (root.unsaved-count > 0) { root.save(); }
+                return accept;
+            }
+            if (event.modifiers.control && (event.text == "n" || event.text == "N")) {
+                root.create();
+                return accept;
+            }
+            return reject;
+        }
+        HorizontalLayout {
+            // Sidebar: the saved phrases.
+            Rectangle {
+                width: 280px;
+                background: Theme.panel;
+                VerticalLayout {
+                    padding: 16px; padding-top: 20px; spacing: 12px;
+                    HorizontalLayout {
+                        padding-left: 4px; spacing: 8px;
+                        Text {
+                            text: I18n.text("name"); color: Theme.foreground;
+                            font-size: Theme.font-heading; font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                height: 20px; width: max(20px, count.preferred-width + 12px);
+                                border-radius: 10px; background: Theme.selected;
+                                count := Text {
+                                    text: root.total; color: Theme.muted;
+                                    font-size: Theme.font-caption;
+                                    horizontal-alignment: center; vertical-alignment: center;
+                                }
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        ToolButton {
+                            icon: "builtin:plus"; kind: "ghost"; shortcut: "";
+                            accessible-label: I18n.text("new");
+                            clicked => { root.create(); }
+                        }
+                    }
+                    LineEdit {
+                        text <=> root.filter;
+                        placeholder-text: I18n.text("filter.hint");
+                        edited => { root.filter-changed(); }
+                    }
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            alignment: start; spacing: 2px;
+                            // The selected row mirrors the form as it is edited, before saving.
+                            for row[index] in root.phrases: PhraseItem {
+                                phrase: index == root.selected ? root.current-row : row;
+                                selected: index == root.selected;
+                                clicked => { root.choose(index); }
+                            }
+                            if root.phrases.length == 0: Text {
+                                text: I18n.text(root.total == 0 ? "empty" : "filter.none");
+                                color: Theme.muted;
+                                font-size: Theme.font-small; wrap: word-wrap;
+                                horizontal-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle { width: 1px; background: Theme.border; }
+
+            // Editor for the selected or new phrase.
+            VerticalLayout {
+                padding: 24px; padding-top: 20px; spacing: 18px;
+                VerticalLayout {
+                    spacing: 4px;
+                    Text {
+                        text: root.saved && root.saved-trigger != "" ? root.saved-trigger : I18n.text("new");
+                        color: Theme.foreground; font-size: Theme.font-heading + 4px; font-weight: 600;
+                        overflow: elide;
+                    }
+                    HorizontalLayout {
+                        spacing: 6px; alignment: start;
+                        if root.dirty: VerticalLayout {
+                            alignment: center;
+                            Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Theme.warning; }
+                        }
+                        Text {
+                            text: root.dirty ? I18n.text("unsaved.badge")
+                                : root.saved ? I18n.text("saved.detail")
+                                : I18n.text("new.detail");
+                            color: root.dirty ? Theme.warning : Theme.muted;
+                            font-size: Theme.font-small;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 6px;
+                    FieldLabel { text: I18n.text("field.trigger"); }
+                    LineEdit { text <=> root.trigger; placeholder-text: I18n.text("trigger.hint"); }
+                }
+
+                VerticalLayout {
+                    spacing: 6px; vertical-stretch: 1;
+                    HorizontalLayout {
+                        FieldLabel { text: I18n.text("field.content"); }
+                        Rectangle { horizontal-stretch: 1; }
+                        FieldLabel {
+                            text: root.content.character-count;
+                            color: Theme.placeholder;
+                        }
+                    }
+                    TextEdit {
+                        text <=> root.content; vertical-stretch: 1;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        alignment: center; horizontal-stretch: 1;
+                        Text {
+                            text: root.status; color: root.deleting ? Theme.warning : Theme.muted;
+                            font-size: Theme.font-small; wrap: word-wrap;
+                        }
+                    }
+                    ToolButton {
+                        text: root.deleting ? I18n.text("delete.confirm") : I18n.text("delete.button");
+                        icon: "builtin:trash"; kind: root.deleting ? "danger" : "ghost";
+                        enabled: root.saved;
+                        clicked => { root.remove(); }
+                    }
+                    ToolButton {
+                        text: I18n.text("discard"); enabled: root.dirty;
+                        clicked => { root.discard(); }
+                    }
+                    ToolButton {
+                        text: root.unsaved-count > 1 ? I18n.text("save.all") + " (" + root.unsaved-count + ")" : I18n.text("save.button");
+                        shortcut: "Ctrl+S"; icon: "builtin:check"; kind: "primary";
+                        enabled: root.unsaved-count > 0;
+                        clicked => { root.save(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // Asked when the window is closed with unsaved phrases.
+    if root.close-prompt: Rectangle {
+        background: #00000080;
+        TouchArea {}
+        FocusScope {
+            init => { self.focus(); }
+            key-pressed(event) => {
+                if (event.text == Key.Escape) { root.close-cancel(); return accept; }
+                return reject;
+            }
+        }
+        Rectangle {
+            width: 420px; height: prompt.preferred-height;
+            border-radius: 10px; border-width: 1px; border-color: Theme.border;
+            background: Theme.popup;
+            prompt := VerticalLayout {
+                padding: 22px; spacing: 16px;
+                Text {
+                    text: I18n.text("close.title"); color: Theme.foreground;
+                    font-size: Theme.font-heading; font-weight: 600;
+                }
+                Text {
+                    text: root.close-message; color: Theme.muted;
+                    font-size: Theme.font-body; wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px; alignment: end;
+                    ToolButton { text: I18n.text("close.cancel"); kind: "ghost"; clicked => { root.close-cancel(); } }
+                    ToolButton { text: I18n.text("close.discard"); clicked => { root.close-discard(); } }
+                    ToolButton {
+                        text: I18n.text("close.save"); icon: "builtin:check"; kind: "primary";
+                        clicked => { root.close-save(); }
+                    }
+                }
+            }
+        }
+    }
+}
